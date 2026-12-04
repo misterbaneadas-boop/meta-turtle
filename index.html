@@ -2917,6 +2917,109 @@ loadState();
 injectDynamicManifest();
 initAntiCopyGuard();
 renderApp();
+</script><!-- MÓDULO ADMINISTRADOR SECRETO Y ADAPTACIÓN MULTI-MATERIA (TORTUGA META) -->
+<script>
+  (function () {
+    // 1. CÓDIGO SECRETO DE ADMINISTRADOR (Solo tú lo conoces)
+    const ADMIN_SECRET_CODE = "TORTUGA-GOD-2026";
+
+    function activateAdminMode() {
+      try {
+        // Desbloquea recursos ilimitados y todos los ítems en el estado global / localStorage
+        const keys = Object.keys(localStorage);
+        let updated = false;
+        keys.forEach((k) => {
+          if (k.toLowerCase().includes("tortuga") || k.toLowerCase().includes("meta") || k.toLowerCase().includes("state")) {
+            try {
+              const data = JSON.parse(localStorage.getItem(k));
+              if (data && typeof data === "object") {
+                if ("h2o" in data) data.h2o = 999999;
+                if ("atoms" in data) data.atoms = 999999;
+                if ("coins" in data) data.coins = 999999;
+                if ("level" in data) data.level = 100;
+                if ("xp" in data) data.xp = 999999;
+                if (Array.isArray(data.unlockedOutfits)) {
+                  data.unlockedOutfits = Array.from({ length: 100 }, (_, i) => i + 1);
+                }
+                if (Array.isArray(data.inventory)) {
+                  data.inventory = Array.from({ length: 100 }, (_, i) => i + 1);
+                }
+                localStorage.setItem(k, JSON.stringify(data));
+                updated = true;
+              }
+            } catch (_) {}
+          }
+        });
+
+        // También actualiza variables globales en memoria si existen
+        if (typeof window.state === "object" && window.state !== null) {
+          window.state.h2o = 999999;
+          window.state.level = 100;
+          if (Array.isArray(window.state.unlocked)) {
+            window.state.unlocked = Array.from({ length: 100 }, (_, i) => i + 1);
+          }
+        }
+        if (typeof window.h2o === "number") window.h2o = 999999;
+        if (typeof window.level === "number") window.level = 100;
+
+        alert(
+          "👑 MODO ADMINISTRADOR ACTIVADO (TORTUGA GOD)\n\n• 999,999 Átomos H₂O\n• Nivel 100 desbloqueado\n• Armería completa (100 ítems)\n\nLa página se recargará para aplicar los privilegios."
+        );
+        if (updated) location.reload();
+      } catch (e) {
+        alert("Modo Admin activado en sesión: " + e.message);
+      }
+    }
+
+    // Botón discreto de llave en la esquina inferior izquierda (o atajo Ctrl + Shift + K)
+    window.addEventListener("DOMContentLoaded", () => {
+      const adminBtn = document.createElement("button");
+      adminBtn.textContent = "🔑";
+      adminBtn.title = "Acceso Administrador";
+      adminBtn.style.cssText =
+        "position:fixed;bottom:12px;left:12px;z-index:9999;background:#0f172a;color:#facc15;border:2px solid #000;box-shadow:3px 3px 0 #000;border-radius:8px;padding:6px 10px;font-size:14px;cursor:pointer;opacity:0.45;transition:opacity 0.2s;";
+      adminBtn.onmouseenter = () => (adminBtn.style.opacity = "1");
+      adminBtn.onmouseleave = () => (adminBtn.style.opacity = "0.45");
+      adminBtn.onclick = () => {
+        const code = prompt("Ingresa el código secreto de administrador:");
+        if (code && code.trim() === ADMIN_SECRET_CODE) {
+          activateAdminMode();
+        } else if (code !== null) {
+          alert("Código incorrecto.");
+        }
+      };
+      document.body.appendChild(adminBtn);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "k") {
+        const code = prompt("Ingresa el código secreto de administrador:");
+        if (code && code.trim() === ADMIN_SECRET_CODE) activateAdminMode();
+      }
+    });
+
+    // 2. INTERCEPTOR MULTI-MATERIA PARA EVITAR PLANTILLAS NUMÉRICAS EN IDIOMAS Y HUMANIDADES
+    const originalFetch = window.fetch;
+    window.fetch = async function (url, options) {
+      if (typeof url === "string" && url.includes("gemini-proxy") && options && options.body) {
+        try {
+          const parsed = JSON.parse(options.body);
+          const rawText = JSON.stringify(parsed);
+          // Si detecta que la materia es idioma o humanidades, refuerza la instrucción pedagógica
+          if (/(ingles|english|frances|aleman|idioma|historia|derecho|filosofia|literatura|psicologia)/i.test(rawText)) {
+            const extraRule =
+              "\n[REGLA ESTRICTA DE DISCIPLINA: Esta asignatura pertenece a Idiomas o Humanidades. Está PROHIBIDO inventar ecuaciones matemáticas o valores numéricos artificiales como 'x = 15'. Genera ejercicios auténticos de gramática, comprensión lectora, redacción, análisis conceptual o estudio de casos.]";
+            if (parsed.prompt) parsed.prompt += extraRule;
+            if (Array.isArray(parsed.contents) && parsed.contents[0]?.parts?.[0]?.text) {
+              parsed.contents[0].parts[0].text += extraRule;
+            }
+            options.body = JSON.stringify(parsed);
+          }
+        } catch (_) {}
+      }
+      return originalFetch.apply(this, arguments);
+    };
+  })();
 </script>
 </body>
 </html>

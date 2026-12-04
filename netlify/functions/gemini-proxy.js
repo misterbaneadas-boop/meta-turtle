@@ -37,9 +37,7 @@ exports.handler = async (event) => {
     return {
       statusCode: 403,
       headers,
-      body: JSON.stringify({
-        error: `Dominio no autorizado (${sourceUrl || "sin origen"}).`,
-      }),
+      body: JSON.stringify({ error: "Dominio no autorizado para usar Tortuga Meta." }),
     };
   }
 
@@ -54,31 +52,36 @@ exports.handler = async (event) => {
 
   try {
     const body = JSON.parse(event.body || "{}");
-    const prompt =
-      body.prompt ||
-      body.question ||
-      body.text ||
-      (typeof body === "string" ? body : "");
-    const imageBase64 = body.imageBase64 || body.image || null;
-    const mimeType = body.mimeType || "image/jpeg";
 
-    if (!prompt && !imageBase64) {
-      return {
-        statusCode: 400,
-        headers,
-        body: JSON.stringify({ error: "Debes enviar un prompt o una imagen." }),
-      };
-    }
+    let contents = body.contents;
+    if (!contents) {
+      const prompt =
+        body.prompt ||
+        body.question ||
+        body.text ||
+        (typeof body === "string" ? body : "");
+      const imageBase64 = body.imageBase64 || body.image || null;
+      const mimeType = body.mimeType || "image/jpeg";
 
-    const parts = [];
-    if (prompt) parts.push({ text: prompt });
-    if (imageBase64) {
-      parts.push({
-        inlineData: {
-          mimeType,
-          data: imageBase64,
-        },
-      });
+      if (!prompt && !imageBase64) {
+        return {
+          statusCode: 400,
+          headers,
+          body: JSON.stringify({ error: "Debes enviar contents, prompt o una imagen." }),
+        };
+      }
+
+      const parts = [];
+      if (prompt) parts.push({ text: prompt });
+      if (imageBase64) {
+        parts.push({
+          inlineData: {
+            mimeType,
+            data: imageBase64,
+          },
+        });
+      }
+      contents = [{ role: "user", parts }];
     }
 
     const response = await fetch(
@@ -87,8 +90,8 @@ exports.handler = async (event) => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{ role: "user", parts }],
-          generationConfig: {
+          contents,
+          generationConfig: body.generationConfig || {
             temperature: 0.7,
             maxOutputTokens: 2048,
           },
@@ -116,7 +119,12 @@ exports.handler = async (event) => {
     return {
       statusCode: 200,
       headers,
-      body: JSON.stringify({ text, response: text, answer: text, raw: data }),
+      body: JSON.stringify({
+        ...data,
+        text,
+        response: text,
+        answer: text,
+      }),
     };
   } catch (err) {
     return {

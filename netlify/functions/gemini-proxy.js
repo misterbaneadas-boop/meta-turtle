@@ -1,11 +1,19 @@
-exports.handler = async (event) => {
-  const origin = event.headers.origin || event.headers.Origin || "*";
-  const host = (event.headers.host || event.headers.Host || "").toLowerCase();
+import { GoogleGenAI } from "@google/genai";
+
+const MODEL = "gemini-3.5-flash-lite";
+
+const json = (status, headers, payload) =>
+  new Response(payload === undefined ? null : JSON.stringify(payload), {
+    status,
+    headers,
+  });
+
+export default async (req) => {
+  const origin = req.headers.get("origin") || "*";
+  const host = (req.headers.get("host") || "").toLowerCase();
   const sourceUrl = (
-    event.headers.origin ||
-    event.headers.Origin ||
-    event.headers.referer ||
-    event.headers.Referer ||
+    req.headers.get("origin") ||
+    req.headers.get("referer") ||
     host
   ).toLowerCase();
 
@@ -21,37 +29,23 @@ exports.handler = async (event) => {
     "Content-Type": "application/json",
   };
 
-  if (event.httpMethod === "OPTIONS") {
-    return { statusCode: 204, headers, body: "" };
+  if (req.method === "OPTIONS") {
+    return json(204, headers);
   }
 
-  if (event.httpMethod !== "POST") {
-    return {
-      statusCode: 405,
-      headers,
-      body: JSON.stringify({ error: "Método no permitido. Usa POST." }),
-    };
+  if (req.method !== "POST") {
+    return json(405, headers, { error: "Método no permitido. Usa POST." });
   }
 
   if (!isAllowed) {
-    return {
-      statusCode: 403,
-      headers,
-      body: JSON.stringify({ error: "Dominio no autorizado para usar Tortuga Meta." }),
-    };
-  }
-
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return {
-      statusCode: 500,
-      headers,
-      body: JSON.stringify({ error: "Falta configurar GEMINI_API_KEY en Netlify." }),
-    };
+    return json(403, headers, {
+      error: "Dominio no autorizado para usar Tortuga Meta.",
+    });
   }
 
   try {
-    const body = JSON.parse(event.body || "{}");
+    const raw = await req.text();
+    const body = JSON.parse(raw || "{}");
 
     let contents = body.contents;
     if (!contents) {
@@ -64,51 +58,39 @@ exports.handler = async (event) => {
       const mimeType = body.mimeType || "image/jpeg";
 
       if (!prompt && !imageBase64) {
-        return {
-          statusCode: 400,
-          headers,
-          body: JSON.stringify({ error: "Debes enviar contents, prompt o una imagen." }),
-        };
+        return json(400, headers, {
+          error: "Debes enviar contents, prompt o una imagen.",
+        });
       }
 
       const parts = [];
       if (prompt) parts.push({ text: prompt });
       if (imageBase64) {
-        parts.push({
-          inlineData: {
-            mimeType,
-            data: imageBase64,
-          },
-        });
+        parts.push({ inlineData: { mimeType, data: imageBase64 } });
       }
       contents = [{ role: "user", parts }];
     }
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents,
-          generationConfig: body.generationConfig || {
-            temperature: 0.7,
-            maxOutputTokens: 2048,
-          },
-        }),
-      }
-    );
+    const ai = new GoogleGenAI({});
 
-    const data = await response.json();
-
-    if (!response.ok) {
-      return {
-        statusCode: response.status,
-        headers,
-        body: JSON.stringify({
-          error: data.error?.message || "Error al consultar la API de Gemini.",
-        }),
-      };
+    let data;
+    try {
+      data = await ai.models.generateContent({
+        model: MODEL,
+        contents,
+        config: body.generationConfig || {
+          temperature: 0.7,
+          maxOutputTokens: 2048,
+        },
+      });
+    } catch (apiErr) {
+      const status =
+        typeof apiErr?.status === "number" && apiErr.status >= 400
+          ? apiErr.status
+          : 502;
+      return json(status, headers, {
+        error: apiErr?.message || "Error al consultar la API de Gemini.",
+      });
     }
 
     const text =
@@ -116,21 +98,19 @@ exports.handler = async (event) => {
         ?.map((p) => p.text || "")
         .join("") || "";
 
-    return {
-      statusCode: 200,
-      headers,
-      body: JSON.stringify({
-        ...data,
-        text,
-        response: text,
-        answer: text,
-      }),
-    };
+    return json(200, headers, {
+      candidates: data.candidates,
+      promptFeedback: data.promptFeedback,
+      usageMetadata: data.usageMetadata,
+      modelVersion: data.modelVersion,
+      responseId: data.responseId,
+      text,
+      response: text,
+      answer: text,
+    });
   } catch (err) {
-    return {
-      statusCode: 500,
-      headers,
-      body: JSON.stringify({ error: `Error interno del servidor: ${err.message}` }),
-    };
+    return json(500, headers, {
+      error: `Error interno del servidor: ${err.message}`,
+    });
   }
 };
